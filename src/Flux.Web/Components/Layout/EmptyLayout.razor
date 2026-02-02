@@ -1,0 +1,31 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="_googleTheme" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+@Body
+
+@code {
+    private MudTheme _googleTheme = new MudTheme()
+    {
+        PaletteLight = new PaletteLight()
+        {
+            Primary = "#188038", // Google Green
+            Secondary = "#E6F4EA", // Light Green
+            AppbarBackground = "#FFFFFF",
+            AppbarText = "#444746",
+            DrawerBackground = "#F7F9FC", // Very light grey/blue
+            DrawerText = "#444746",
+            Surface = "#FFFFFF",
+            Background = "#FFFFFF",
+            TextPrimary = "#1F1F1F",
+            TextSecondary = "#444746",
+        },
+        LayoutProperties = new LayoutProperties()
+        {
+            DrawerWidthLeft = "280px",
+            DefaultBorderRadius = "8px"
+        }
+    };
+}

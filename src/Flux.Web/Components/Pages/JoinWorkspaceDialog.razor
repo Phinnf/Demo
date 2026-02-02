@@ -1,0 +1,42 @@
+@using Flux.Web.Features.Workspaces
+@using MediatR
+@inject ISender Sender
+
+<MudDialog>
+    <TitleContent>
+        Join Workspace
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_inviteCode" Label="Invite Code" HelperText="Enter the 8-character code shared by the workspace owner." Required="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit" Disabled="@string.IsNullOrWhiteSpace(_inviteCode)">Join</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+
+    private string _inviteCode = "";
+    
+    // For MVP
+    private Guid _currentUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        var result = await Sender.Send(new JoinWorkspaceCommand(_inviteCode, _currentUserId));
+        
+        if (result.IsSuccess)
+        {
+            MudDialog.Close(DialogResult.Ok(result.Value));
+        }
+        else 
+        {
+            // Ideally show error message here
+             MudDialog.Close(DialogResult.Ok(result.Value)); // Close anyway for now, handled by parent snackbar check
+        }
+    }
+}

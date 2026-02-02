@@ -1,0 +1,38 @@
+@using Flux.Web.Features.Workspaces
+@using MediatR
+@inject ISender Sender
+
+<MudDialog>
+    <TitleContent>
+        Create Workspace
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_model.Name" Label="Name" Required="true" />
+        <MudTextField @bind-Value="_model.Description" Label="Description" Lines="3" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Submit">Create</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+
+    private CreateWorkspaceCommand _model = new();
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task Submit()
+    {
+        // For MVP, we'll use a hardcoded owner ID if not logged in
+        // In a real app, this would come from AuthState
+        _model.OwnerId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var result = await Sender.Send(_model);
+        
+        if (result.IsSuccess)
+        {
+            MudDialog.Close(DialogResult.Ok(result.Value));
+        }
+    }
+}

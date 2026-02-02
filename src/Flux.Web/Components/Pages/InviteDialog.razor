@@ -1,0 +1,41 @@
+<MudDialog>
+    <TitleContent>
+        Invite People to Workspace
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body1">Share this code with your teammates:</MudText>
+        <div class="d-flex align-center my-4 pa-4 gray-bg rounded">
+            <MudText Typo="Typo.h4" Color="Color.Primary" Class="mx-auto" style="letter-spacing: 4px; font-weight: bold;">@InviteCode</MudText>
+        </div>
+        
+        <MudText Typo="Typo.body2" Class="mt-4">Or share this link:</MudText>
+        <MudTextField Value="@InviteLink" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.ContentCopy" OnAdornmentClick="CopyToClipboard" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Color="Color.Primary">Done</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public string InviteCode { get; set; } = "";
+    [Inject] NavigationManager Nav { get; set; } = null!;
+    [Inject] ISnackbar Snackbar { get; set; } = null!;
+    [Inject] IJSRuntime JS { get; set; } = null!;
+
+    private string InviteLink => Nav.ToAbsoluteUri($"/join/{InviteCode}").ToString();
+
+    private void Close() => MudDialog.Close();
+
+    private async Task CopyToClipboard()
+    {
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", InviteLink);
+        Snackbar.Add("Link copied to clipboard!", Severity.Success);
+    }
+}
+
+<style>
+    .gray-bg {
+        background-color: var(--mud-palette-background-grey);
+    }
+</style>

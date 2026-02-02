@@ -1,0 +1,186 @@
+@using Flux.Web.Features.Communication
+@using MediatR
+@using Microsoft.AspNetCore.SignalR.Client
+@inject ISender Sender
+@inject NavigationManager NavigationManager
+@implements IAsyncDisposable
+
+<div class="d-flex flex-column h-100" style="background-color: white;">
+    <div class="flex-grow-1 overflow-auto px-4 py-2" id="chat-container">
+        @if (_messages == null)
+        {
+            <div class="d-flex justify-center align-center h-100">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            </div>
+        }
+        else
+        {
+            DateTime? lastDate = null;
+            Guid? lastSenderId = null;
+            DateTime? lastMessageTime = null;
+
+            @foreach (var msg in _messages)
+            {
+                var showDate = lastDate == null || msg.CreatedAt.Date != lastDate.Value.Date;
+                var showHeader = showDate || lastSenderId != msg.SenderId || (lastMessageTime.HasValue && (msg.CreatedAt - lastMessageTime.Value).TotalMinutes > 5);
+
+                if (showDate)
+                {
+                    <div class="d-flex align-center my-4 position-relative">
+                         <MudDivider Class="flex-grow-1" />
+                         <span class="mx-4 text-caption grey-text font-weight-bold border rounded-pill px-3 py-1">@msg.CreatedAt.ToString("D")</span>
+                         <MudDivider Class="flex-grow-1" />
+                    </div>
+                    lastDate = msg.CreatedAt.Date;
+                }
+
+                <div class="message-row d-flex hover-bg pa-1 rounded @(showHeader ? "mt-2" : "mt-0")">
+                    @if (showHeader)
+                    {
+                        <div class="mr-3 pt-1" style="width: 40px; min-width: 40px;">
+                             <MudAvatar Color="Color.Primary" Size="Size.Medium" Rounded="true">@msg.SenderName[0]</MudAvatar>
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="d-flex align-center mb-1">
+                                <span class="font-weight-bold mr-2 text-body1">@msg.SenderName</span>
+                                <span class="text-caption grey-text">@msg.CreatedAt.ToString("t")</span>
+                            </div>
+                            <div class="text-body1 text-break">@msg.Content</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mr-3" style="width: 40px; min-width: 40px; text-align: right;">
+                             <span class="text-caption grey-text hover-show-time">@msg.CreatedAt.ToString("t")</span>
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="text-body1 text-break">@msg.Content</div>
+                        </div>
+                    }
+                </div>
+
+                lastSenderId = msg.SenderId;
+                lastMessageTime = msg.CreatedAt;
+            }
+        }
+        <div id="anchor"></div>
+    </div>
+
+    <div class="pa-4 pt-2" style="background-color: white;">
+        <!-- Google Chat Style Input Pill -->
+        <div class="d-flex flex-column rounded-xl" style="background-color: #F1F3F4; border: 1px solid transparent;">
+            
+             <!-- Input Field -->
+            <MudTextField @bind-Value="_newMessage" 
+                          Placeholder="History is on" 
+                          Variant="Variant.Text" 
+                          Lines="1"
+                          Underline="false"
+                          OnKeyDown="OnKeyDown"
+                          Class="px-4 py-2"
+                          Style="min-height: 24px; background-color: transparent;" />
+            
+            <!-- Toolbar inside the pill -->
+            <div class="d-flex align-center px-2 pb-1">
+                 <MudIconButton Icon="@Icons.Material.Filled.FormatColorText" Size="Size.Small" Color="Color.Default" Class="mr-1" />
+                 <MudIconButton Icon="@Icons.Material.Filled.EmojiEmotions" Size="Size.Small" Color="Color.Default" Class="mr-1" />
+                 <MudIconButton Icon="@Icons.Material.Filled.Gif" Size="Size.Small" Color="Color.Default" Class="mr-1" />
+                 <MudIconButton Icon="@Icons.Material.Filled.Image" Size="Size.Small" Color="Color.Default" Class="mr-1" />
+                 <MudIconButton Icon="@Icons.Material.Filled.AttachFile" Size="Size.Small" Color="Color.Default" />
+                 
+                 <MudSpacer />
+                 
+                 <MudIconButton Icon="@Icons.Material.Filled.Send" 
+                                Color="@(string.IsNullOrWhiteSpace(_newMessage) ? Color.Default : Color.Primary)" 
+                                Disabled="@string.IsNullOrWhiteSpace(_newMessage)"
+                                OnClick="Send" 
+                                Size="Size.Small" />
+            </div>
+        </div>
+        <div class="d-flex justify-center mt-1">
+             <!-- Tiny text if needed, or remove -->
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid ChannelId { get; set; }
+    [Parameter] public Guid CurrentUserId { get; set; }
+    [Inject] IJSRuntime JS { get; set; } = null!;
+
+    private List<MessageDto>? _messages;
+    private string _newMessage = "";
+    private HubConnection? _hubConnection;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _messages = await Sender.Send(new GetChannelMessagesQuery(ChannelId));
+
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(NavigationManager.ToAbsoluteUri("/chathub"))
+            .Build();
+
+        _hubConnection.On<MessageDto>("ReceiveMessage", async (message) =>
+        {
+            _messages?.Add(message);
+            await InvokeAsync(StateHasChanged);
+            await ScrollToBottom();
+        });
+
+        await _hubConnection.StartAsync();
+        await _hubConnection.InvokeAsync("JoinChannel", ChannelId.ToString());
+        
+        await ScrollToBottom();
+    }
+    
+    // Scroll to bottom when channel changes
+    protected override async Task OnParametersSetAsync()
+    {
+         _messages = await Sender.Send(new GetChannelMessagesQuery(ChannelId));
+         await ScrollToBottom();
+    }
+
+    private async Task Send()
+    {
+        if (string.IsNullOrWhiteSpace(_newMessage)) return;
+
+        var content = _newMessage;
+        _newMessage = ""; // Clear input
+        
+        await Sender.Send(new SendMessageCommand(ChannelId, CurrentUserId, content));
+        await ScrollToBottom();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            await Send();
+        }
+    }
+    
+    private async Task ScrollToBottom()
+    {
+        // Simple JS scroll to anchor
+        try {
+            await JS.InvokeVoidAsync("eval", "var objDiv = document.getElementById('chat-container'); if(objDiv) objDiv.scrollTop = objDiv.scrollHeight;");
+        } catch { /* ignore */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+}
+
+<style>
+    .h-100 { height: 100%; }
+    .grey-text { color: #616061; }
+    .hover-bg:hover { background-color: #f8f8f8; }
+    
+    .hover-show-time { visibility: hidden; }
+    .message-row:hover .hover-show-time { visibility: visible; }
+</style>

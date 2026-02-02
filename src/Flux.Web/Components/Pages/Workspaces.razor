@@ -1,0 +1,91 @@
+@page "/workspaces"
+@using Flux.Web.Features.Workspaces
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h4" GutterBottom="true">Workspaces</MudText>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenCreateDialog" Class="mb-4 mr-2">
+    Create Workspace
+</MudButton>
+<MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="OpenJoinDialog" Class="mb-4">
+    Join with Code
+</MudButton>
+
+@if (_workspaces == null)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (!_workspaces.Any())
+{
+    <MudText>No workspaces found. Create one to get started!</MudText>
+}
+else
+{
+    <MudGrid>
+        @foreach (var ws in _workspaces)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard>
+                    <MudCardContent>
+                        <MudText Typo="Typo.h6">@ws.Name</MudText>
+                        <MudText Typo="Typo.body2">@ws.Description</MudText>
+                        <MudText Typo="Typo.caption">Members: @ws.MemberCount</MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="@(() => GoToWorkspace(ws.Id))">Open</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private List<WorkspaceDto>? _workspaces;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWorkspaces();
+    }
+
+    private async Task LoadWorkspaces()
+    {
+        _workspaces = await Sender.Send(new ListWorkspacesQuery());
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var parameters = new DialogParameters();
+        var options = new DialogOptions { CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<CreateWorkspaceDialog>("Create New Workspace", options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadWorkspaces();
+            Snackbar.Add("Workspace created successfully!", Severity.Success);
+        }
+    }
+
+    private async Task OpenJoinDialog()
+    {
+        var options = new DialogOptions { CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<JoinWorkspaceDialog>("Join Workspace", options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            await LoadWorkspaces();
+            Snackbar.Add("Joined workspace successfully!", Severity.Success);
+        }
+    }
+
+    private void GoToWorkspace(Guid id)
+    {
+        NavigationManager.NavigateTo($"/workspace/{id}");
+    }
+}

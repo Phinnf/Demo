@@ -1,0 +1,52 @@
+@page "/join/{InviteCode}"
+@using Flux.Web.Features.Workspaces
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-16">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5">Joining Workspace...</MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudText>Please wait while we join you to the workspace with code: <b>@InviteCode</b></MudText>
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="mt-4" />
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    [Parameter] public string InviteCode { get; set; } = string.Empty;
+
+    // For MVP
+    private Guid _currentUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(InviteCode))
+        {
+            NavigationManager.NavigateTo("/workspaces");
+            return;
+        }
+
+        // Simulate a small delay for UX
+        await Task.Delay(1000);
+
+        var result = await Sender.Send(new JoinWorkspaceCommand(InviteCode, _currentUserId));
+
+        if (result.IsSuccess)
+        {
+            Snackbar.Add("Successfully joined workspace!", Severity.Success);
+            NavigationManager.NavigateTo($"/workspace/{result.Value}");
+        }
+        else
+        {
+            Snackbar.Add($"Failed to join: {result.Error}", Severity.Error);
+            NavigationManager.NavigateTo("/workspaces");
+        }
+    }
+}

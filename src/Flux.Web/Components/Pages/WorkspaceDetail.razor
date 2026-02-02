@@ -1,0 +1,188 @@
+@page "/workspace/{WorkspaceId:guid}"
+@page "/workspace/{WorkspaceId:guid}/channel/{ChannelId:guid}"
+@layout Flux.Web.Components.Layout.EmptyLayout
+@using Flux.Web.Features.Workspaces
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+
+@if (_workspace == null)
+{
+    @if (_notFound)
+    {
+        <MudAlert Severity="Severity.Error">Workspace not found.</MudAlert>
+    }
+    else
+    {
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+    }
+}
+else
+{
+    <MudLayout>
+        <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Never" Elevation="0" Variant="DrawerVariant.Persistent" Width="280px" Class="google-sidebar border-r">
+            <!-- Header: Workspace Name + New Chat -->
+            <div class="pa-4 d-flex align-center justify-space-between">
+                <MudText Typo="Typo.h6" Class="google-font font-weight-bold text-truncate">@_workspace.Name</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" />
+            </div>
+
+            <div class="px-3">
+                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" FullWidth="true" Class="rounded-pill mb-4 shadow-sm" Style="text-transform:none;" OnClick="OpenInviteDialog">New chat</MudButton>
+            </div>
+
+            <MudNavMenu Class="google-nav">
+                <!-- Spaces Section -->
+                <div class="d-flex align-center px-4 py-2 mt-2">
+                    <MudText Typo="Typo.subtitle2" Class="flex-grow-1 font-weight-bold">Spaces</MudText>
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Default" />
+                </div>
+                
+                @foreach (var channel in _workspace.Channels)
+                {
+                    <MudNavLink Href="@($"/workspace/{WorkspaceId}/channel/{channel.Id}")" 
+                                Class="google-nav-link rounded-pill mx-2"
+                                Match="NavLinkMatch.All">
+                        <span class="d-flex align-center">
+                            <MudIcon Icon="@(channel.IsPrivate ? Icons.Material.Filled.Lock : Icons.Material.Filled.Tag)" Size="Size.Small" Class="mr-3" />
+                            @channel.Name
+                        </span>
+                    </MudNavLink>
+                }
+
+                <!-- Direct Messages Section -->
+                <div class="d-flex align-center px-4 py-2 mt-4">
+                    <MudText Typo="Typo.subtitle2" Class="flex-grow-1 font-weight-bold">Direct messages</MudText>
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" Color="Color.Default" />
+                </div>
+                
+                <!-- Placeholder DMs -->
+                <MudNavLink Href="#" Class="google-nav-link rounded-pill mx-2">
+                     <div class="d-flex align-center">
+                        <MudAvatar Size="Size.Small" Color="Color.Tertiary" Class="mr-3">A</MudAvatar>
+                        Alice
+                    </div>
+                </MudNavLink>
+                <MudNavLink Href="#" Class="google-nav-link rounded-pill mx-2">
+                     <div class="d-flex align-center">
+                        <MudAvatar Size="Size.Small" Color="Color.Secondary" Class="mr-3">B</MudAvatar>
+                        Bob
+                    </div>
+                </MudNavLink>
+
+            </MudNavMenu>
+        </MudDrawer>
+
+        <MudMainContent Style="height: 100vh; display: flex; flex-direction: column;">
+            <!-- Google Chat Header -->
+            <div class="google-header d-flex align-center px-4 py-2 border-b">
+                 <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Default" Edge="Edge.Start" OnClick="@(() => _drawerOpen = !_drawerOpen)" Class="mr-2 d-md-none" />
+                 @if (ChannelId != Guid.Empty)
+                 {
+                     var currentChannel = _workspace.Channels.FirstOrDefault(c => c.Id == ChannelId);
+                     if (currentChannel != null)
+                     {
+                        <div class="d-flex align-center">
+                            <MudText Typo="Typo.h6" Class="mr-2 google-font">@currentChannel.Name</MudText>
+                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" />
+                        </div>
+                     }
+                 }
+                 else
+                 {
+                     <MudText Typo="Typo.h6" Class="google-font">Home</MudText>
+                 }
+                 <MudSpacer />
+                 <MudIconButton Icon="@Icons.Material.Filled.Search" Color="Color.Default" />
+                 <MudIconButton Icon="@Icons.Material.Filled.HelpOutline" Color="Color.Default" />
+                 <MudIconButton Icon="@Icons.Material.Filled.Settings" Color="Color.Default" />
+                 <MudAvatar Color="Color.Primary" Size="Size.Small" Class="ml-2">U</MudAvatar>
+            </div>
+
+            <div class="flex-grow-1 overflow-hidden" style="position: relative; background-color: #FFFFFF;">
+                @if (ChannelId != Guid.Empty)
+                {
+                    <ChannelChat ChannelId="ChannelId" CurrentUserId="_currentUserId" />
+                }
+                else
+                {
+                    <MudContainer MaxWidth="MaxWidth.False" Class="pa-4 d-flex justify-center align-center h-100 flex-column">
+                        <MudIcon Icon="@Icons.Material.Filled.ChatBubbleOutline" Size="Size.Large" Color="Color.Primary" Style="width: 100px; height: 100px;" />
+                        <MudText Typo="Typo.h5" Class="mt-4 google-font">Welcome to Flux</MudText>
+                    </MudContainer>
+                }
+            </div>
+        </MudMainContent>
+    </MudLayout>
+}
+
+@code {
+    [Parameter] public Guid WorkspaceId { get; set; }
+    [Parameter] public Guid ChannelId { get; set; }
+
+    private WorkspaceDetailsDto? _workspace;
+    private bool _notFound;
+    private bool _drawerOpen = true;
+    private Guid _currentUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_workspace == null || _workspace.Id != WorkspaceId)
+        {
+            _workspace = await Sender.Send(new GetWorkspaceDetailsQuery(WorkspaceId));
+            if (_workspace == null)
+            {
+                _notFound = true;
+            }
+        }
+    }
+
+    private void OpenInviteDialog()
+    {
+        if (_workspace == null) return;
+        var parameters = new DialogParameters<InviteDialog>
+        {
+            { x => x.InviteCode, _workspace.InviteCode }
+        };
+        DialogService.ShowAsync<InviteDialog>("Invite People", parameters);
+    }
+}
+
+<style>
+    .google-sidebar {
+        background-color: #F7F9FC !important;
+    }
+    
+    .google-font {
+        font-family: 'Google Sans', 'Roboto', Arial, sans-serif;
+    }
+
+    .google-nav-link {
+        color: #444746 !important;
+        font-weight: 500;
+        transition: background-color 0.2s;
+    }
+    
+    .google-nav-link:hover {
+        background-color: #F0F4F8 !important;
+    }
+
+    .google-nav-link.active {
+        background-color: #E6F4EA !important; /* Light Green */
+        color: #188038 !important; /* Google Green */
+    }
+    
+    .google-nav-link.active .mud-icon-root {
+        color: #188038 !important;
+    }
+    
+    .google-header {
+        height: 64px;
+        background-color: white;
+        border-bottom: 1px solid #e0e0e0;
+    }
+
+    .border-r { border-right: 1px solid #e0e0e0; }
+    .shadow-sm { box-shadow: 0 1px 2px 0 rgba(60,64,67,0.3), 0 1px 3px 1px rgba(60,64,67,0.15); }
+</style>
